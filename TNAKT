@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>tnakt – World Cup Friends League</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --pitch:#0a3d1f;--pitch2:#0d4a26;--pitch3:#1a5c33;
+  --gold:#f5c842;--red:#e63946;--blue:#1d7cb3;
+  --gray1:#f8fafc;--gray2:#e2e8f0;--gray3:#94a3b8;--gray4:#64748b;--gray5:#334155;--gray6:#1e293b;
+  --radius:10px;--radius2:16px;
+}
+body{font-family:'Inter',sans-serif;background:#0a1628;color:#fff;min-height:100vh}
+button{cursor:pointer;font-family:inherit;border:none;outline:none}
+input{font-family:inherit;outline:none;border:none}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#1a5c33;border-radius:4px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useCallback, useRef } = React;
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   🔧 SUPABASE CONFIG — Replace with your own values
+   from https://supabase.com → Project Settings → API
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const SUPABASE_URL  = 'YOUR_SUPABASE_URL_HERE';
+const SUPABASE_ANON = 'YOUR_SUPABASE_ANON_KEY_HERE';
+const supabase = supabase_js.createClient(SUPABASE_URL, SUPABASE_ANON);
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   👥 THE SQUAD (12 members)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const SQUAD = [
+  {id:'u1', name:'Anas',     avatar:'🇲🇦', pin:'1111', is_admin:true },
+  {id:'u2', name:'Anas AT',  avatar:'⚡',   pin:'2222', is_admin:false},
+  {id:'u3', name:'Mehdi',    avatar:'🔥',   pin:'3333', is_admin:false},
+  {id:'u4', name:'Said',     avatar:'🎯',   pin:'4444', is_admin:false},
+  {id:'u5', name:'Hassan',   avatar:'🦁',   pin:'5555', is_admin:false},
+  {id:'u6', name:'Houta',    avatar:'🌊',   pin:'6666', is_admin:false},
+  {id:'u7', name:'Nassim',   avatar:'💎',   pin:'7777', is_admin:false},
+  {id:'u8', name:'Majid',    avatar:'🚀',   pin:'8888', is_admin:false},
+  {id:'u9', name:'Oussama',  avatar:'🐉',   pin:'9999', is_admin:false},
+  {id:'u10',name:'Elayachi', avatar:'👑',   pin:'1010', is_admin:false},
+  {id:'u11',name:'Omar',     avatar:'⚽',   pin:'1100', is_admin:false},
+  {id:'u12',name:'Inconue',  avatar:'👻',   pin:'0000', is_admin:false},
+];
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   📐 SCORING ENGINE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const calcPoints = (pA, pB, rA, rB) => {
+  if(pA===null||pB===null||rA===null||rB===null) return 0;
+  if(pA===rA && pB===rB) return 5;
+  const pDiff=pA-pB, rDiff=rA-rB;
+  const correctResult=(pDiff>0&&rDiff>0)||(pDiff<0&&rDiff<0)||(pDiff===0&&rDiff===0);
+  let pts=0;
+  if(correctResult) pts+=2;
+  if(pDiff===rDiff) pts+=1;
+  return pts;
+};
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   🛠️ UTILS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const fmt = iso => {
+  const d=new Date(iso);
+  return d.toLocaleDateString('fr-MA',{day:'2-digit',month:'short'})+' '+d.toLocaleTimeString('fr-MA',{hour:'2-digit',minute:'2-digit'});
+};
+const countdown = iso => {
+  const diff=new Date(iso)-new Date();
+  if(diff<=0) return null;
+  const h=Math.floor(diff/3600000), m=Math.floor((diff%3600000)/60000);
+  if(h>48) return `${Math.floor(h/24)}j ${h%24}h`;
+  if(h>0)  return `${h}h ${m}m`;
+  return `${m}m`;
+};
+const isLocked = m => new Date(m.kickoff_time)<=new Date()||m.status==='live'||m.status==='finished';
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   🎨 UI ATOMS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const Badge = ({color,children}) => {
+  const cfg={
+    gold:{bg:'rgba(245,200,66,.16)',color:'#f5c842',border:'rgba(245,200,66,.3)'},
+    green:{bg:'rgba(76,175,80,.16)',color:'#4caf50',border:'rgba(76,175,80,.3)'},
+    red:{bg:'rgba(230,57,70,.16)',color:'#e63946',border:'rgba(230,57,70,.3)'},
+    gray:{bg:'rgba(255,255,255,.08)',color:'#94a3b8',border:'rgba(255,255,255,.12)'},
+  };
+  const c=cfg[color]||cfg.gray;
+  return <span style={{display:'inline-flex',alignItems:'center',gap:3,padding:'2px 9px',borderRadius:20,fontSize:11,fontWeight:700,background:c.bg,color:c.color,border:`1px solid ${c.border}`}}>{children}</span>;
+};
+
+const Spinner = () => (
+  <div style={{display:'flex',alignItems:'center',justifyContent:'center',padding:40,flexDirection:'column',gap:12}}>
+    <div style={{width:36,height:36,border:'3px solid rgba(245,200,66,.2)',borderTop:'3px solid #f5c842',borderRadius:'50%',animation:'spin 0.8s linear infinite'}}/>
+    <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
+    <div style={{fontSize:13,color:'#64748b'}}>Loading...</div>
+  </div>
+);
+
+const Toast = ({msg,type}) => msg ? (
+  <div style={{position:'fixed',bottom:90,left:'50%',transform:'translateX(-50%)',background:type==='error'?'#e63946':'#1a5c33',color:'#fff',padding:'10px 20px',borderRadius:12,fontSize:13,fontWeight:600,zIndex:999,boxShadow:'0 8px 32px rgba(0,0,0,.4)',whiteSpace:'nowrap',border:`1px solid ${type==='error'?'rgba(230,57,70,.5)':'rgba(245,200,66,.3)'}`}}>
+    {type==='error'?'❌ ':'✅ '}{msg}
+  </div>
+) : null;
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   🔐 LOGIN PAGE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const LoginPage = ({onLogin}) => {
+  const [name,setName]=useState('');
+  const [pin,setPin]=useState('');
+  const [err,setErr]=useState('');
+  const [loading,setLoading]=useState(false);
+
+  const handle = async () => {
+    setLoading(true); setErr('');
+    // Try Supabase first
+    try {
+      const { data, error } = await supabase.from('users').select('*').eq('name',name.trim()).eq('pin',pin.trim()).single();
+      if(data && !error){ onLogin(data); return; }
+    } catch(e){}
+    // Fallback to local squad (works without Supabase too)
+    const u=SQUAD.find(u=>u.name.toLowerCase()===name.trim().toLowerCase()&&u.pin===pin.trim());
+    if(u){ onLogin(u); }
+    else { setErr('Nom ou PIN incorrect. Membres tnakt seulement 🔒'); }
+    setLoading(false);
+  };
+
+  return (
+    <div style={{minHeight:'100vh',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',padding:24,background:'radial-gradient(ellipse at top, #0d2d1a 0%, #0a1628 60%)'}}>
+      <div style={{textAlign:'center',marginBottom:36}}>
+        <div style={{fontSize:80,marginBottom:8,lineHeight:1}}>🌍</div>
+        <div style={{fontSize:32,fontWeight:900,color:'#f5c842',letterSpacing:1}}>tnakt</div>
+        <div style={{fontSize:14,color:'#64748b',marginTop:4}}>World Cup Friends League 2026</div>
+        <div style={{marginTop:14,display:'flex',gap:6,justifyContent:'center',flexWrap:'wrap'}}>
+          {SQUAD.map(u=><span key={u.id} title={u.name} style={{fontSize:24}}>{u.avatar}</span>)}
+        </div>
+      </div>
+      <div style={{width:'100%',maxWidth:340,background:'rgba(255,255,255,.05)',borderRadius:22,padding:28,border:'1px solid rgba(255,255,255,.1)',boxShadow:'0 24px 80px rgba(0,0,0,.5)'}}>
+        <h2 style={{fontSize:17,fontWeight:700,marginBottom:22,textAlign:'center'}}>Connexion 🔐</h2>
+        <div style={{marginBottom:12}}>
+          <div style={{fontSize:10,color:'#64748b',marginBottom:5,fontWeight:700,letterSpacing:'.8px'}}>TON NOM</div>
+          <select value={name} onChange={e=>setName(e.target.value)} style={{width:'100%',background:'rgba(255,255,255,.08)',border:'1px solid rgba(255,255,255,.12)',borderRadius:10,padding:'12px 14px',color:name?'#fff':'#64748b',fontSize:14,appearance:'none'}}>
+            <option value="">-- Choisir ton nom --</option>
+            {SQUAD.map(u=><option key={u.id} value={u.name}>{u.avatar} {u.name}</option>)}
+          </select>
+        </div>
+        <div style={{marginBottom:20}}>
+          <div style={{fontSize:10,color:'#64748b',marginBottom:5,fontWeight:700,letterSpacing:'.8px'}}>CODE PIN</div>
+          <input value={pin} onChange={e=>setPin(e.target.value.replace(/\D/,'').slice(0,6))} type="password" placeholder="••••" onKeyDown={e=>e.key==='Enter'&&handle()} maxLength={6} style={{width:'100%',background:'rgba(255,255,255,.08)',border:'1px solid rgba(255,255,255,.12)',borderRadius:10,padding:'12px 14px',color:'#fff',fontSize:24,letterSpacing:6}} />
+        </div>
+        {err&&<div style={{background:'rgba(230,57,70,.1)',border:'1px solid rgba(230,57,70,.3)',borderRadius:10,padding:'10px 14px',fontSize:12,color:'#e63946',marginBottom:14,textAlign:'center'}}>{err}</div>}
+        <button onClick={handle} disabled={loading||!name||!pin} style={{width:'100%',padding:14,borderRadius:12,background:'linear-gradient(135deg,#1a5c33,#0d4a26)',color:'#f5c842',fontWeight:800,fontSize:16,border:'1px solid rgba(245,200,66,.35)',opacity:(!name||!pin)?0.5:1,transition:'opacity .2s'}}>
+          {loading?'Vérification...':'⚽ Entrer dans la ligue'}
+        </button>
+        <div style={{marginTop:16,padding:12,background:'rgba(245,200,66,.05)',borderRadius:10,border:'1px solid rgba(245,200,66,.1)'}}>
+          <div style={{fontSize:10,color:'#64748b',fontWeight:700,marginBottom:6}}>CODES PIN PAR DÉFAUT</div>
+          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:3}}>
+            {SQUAD.map(u=><div key={u.id} style={{fontSize:10,color:'#94a3b8'}}>{u.avatar} {u.name}: <span style={{color:'#f5c842',fontWeight:700}}>{u.pin}</span></div>)}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   🏠 NAVIGATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const Nav = ({page,setPage,user,onLogout}) => {
+  const tabs=[
+    {id:'home',icon:'🏠',label:'Home'},
+    {id:'predictions',icon:'⚽',label:'Pronostics'},
+    {id:'leaderboard',icon:'🏆',label:'Classement'},
+    {id:'stats',icon:'📊',label:'Stats'},
+  ];
+  if(user?.is_admin) tabs.push({id:'admin',icon:'⚙️',label:'Admin'});
+  return (
+    <div style={{position:'sticky',top:0,zIndex:100,background:'rgba(10,22,40,.97)',backdropFilter:'blur(12px)',borderBottom:'1px solid rgba(255,255,255,.07)'}}>
+      <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'0 12px',height:56,maxWidth:700,margin:'0 auto'}}>
+        <div style={{display:'flex',alignItems:'center',gap:8,flexShrink:0}}>
+          <span style={{fontSize:20}}>🌍</span>
+          <div>
+            <div style={{fontSize:14,fontWeight:900,color:'#f5c842',lineHeight:1}}>tnakt</div>
+            <div style={{fontSize:8,color:'#64748b',letterSpacing:'1px',textTransform:'uppercase',lineHeight:1}}>League 2026</div>
+          </div>
+        </div>
+        <div style={{display:'flex',gap:2}}>
+          {tabs.map(t=>(
+            <button key={t.id} onClick={()=>setPage(t.id)} style={{display:'flex',flexDirection:'column',alignItems:'center',gap:1,padding:'4px 7px',borderRadius:8,background:page===t.id?'rgba(245,200,66,.14)':'transparent',border:page===t.id?'1px solid rgba(245,200,66,.28)':'1px solid transparent',color:page===t.id?'#f5c842':'#64748b',fontSize:8,fontWeight:700,transition:'all .15s',minWidth:38}}>
+              <span style={{fontSize:15}}>{t.icon}</span>{t.label}
+            </button>
+          ))}
+        </div>
+        <button onClick={onLogout} title="Déconnexion" style={{display:'flex',flexDirection:'column',alignItems:'center',gap:1,padding:'4px 7px',borderRadius:8,background:'rgba(255,255,255,.05)',border:'1px solid rgba(255,255,255,.08)',color:'#64748b',fontSize:8,fontWeight:700,minWidth:38}}>
+          <span style={{fontSize:15}}>{user?.avatar||'👤'}</span>Exit
+        </button>
+      </div>
+    </div>
+  );
+};
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   🏠 HOME PAGE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const HomePage = ({matches,predictions,users,currentUser,setPage}) => {
+  const myPts=currentUser.total_points||0;
+  const sorted=[...users].sort((a,b)=>(b.total_points||0)-(a.total_points||0));
+  const myRank=sorted.findIndex(u=>u.id===currentUser.id)+1;
+  const upcoming=matches.filter(m=>!isLocked(m)).sort((a,b)=>new Date(a.kickoff_time)-new Date(b.kickoff_time));
+  const recent=matches.filter(m=>m.status==='finished').sort((a,b)=>new Date(b.kickoff_time)-new Date(a.kickoff_time)).slice(0,3);
+  const nextMatch=upcoming[0];
+  const medals=['🥇','🥈','🥉'];
+
+  return (
+    <div style={{padding:'16px 16px 90px',maxWidth:640,margin:'0 auto'}}>
+      {/* Hero */}
+      <div style={{background:'linear-gradient(135deg,rgba(245,200,66,.1) 0%,rgba(29,124,179,.1) 100%)',borderRadius:20,padding:'20px 20px',marginBottom:14,border:'1px solid rgba(245,200,66,.18)',textAlign:'center'}}>
+        <div style={{fontSize:36,marginBottom:6}}>{currentUser.avatar}</div>
+        <div style={{fontSize:22,fontWeight:900}}>Salam {currentUser.name}! 👋</div>
+        <div style={{fontSize:12,color:'#94a3b8',marginTop:3}}>Prêt à dépasser les copains ?</div>
+        <div style={{display:'flex',gap:8,justifyContent:'center',marginTop:14,flexWrap:'wrap'}}>
+          {[{v:myPts,l:'TES POINTS'},{v:`#${myRank}`,l:'CLASSEMENT'},{v:predictions.filter(p=>p.user_id===currentUser.id).length,l:'PRONOSTICS'}].map((s,i)=>(
+            <div key={i} style={{background:'rgba(255,255,255,.06)',borderRadius:12,padding:'10px 16px',textAlign:'center',minWidth:80}}>
+              <div style={{fontSize:22,fontWeight:900,color:'#f5c842'}}>{s.v}</div>
+              <div style={{fontSize:9,color:'#64748b',fontWeight:700,letterSpacing:'.5px'}}>{s.l}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Next match */}
+      {nextMatch&&(
+        <div style={{background:'rgba(13,74,38,.35)',borderRadius:16,padding:'14px 16px',marginBottom:14,border:'1px solid rgba(76,175,80,.2)'}}>
+          <div style={{fontSize:10,color:'#4caf50',fontWeight:800,marginBottom:10,letterSpacing:1}}>⏱ PROCHAIN MATCH</div>
+          <div style={{display:'flex',alignItems:'center'}}>
+            <div style={{flex:1,textAlign:'center'}}>
+              <div style={{fontSize:32}}>{nextMatch.flag_a}</div>
+              <div style={{fontSize:13,fontWeight:700,marginTop:3}}>{nextMatch.team_a}</div>
+            </div>
+            <div style={{textAlign:'center',padding:'0 12px'}}>
+              <div style={{fontSize:14,fontWeight:900,color:'#f5c842'}}>{countdown(nextMatch.kickoff_time)||'Bientôt!'}</div>
+              <div style={{fontSize:10,color:'#64748b',marginTop:2}}>{fmt(nextMatch.kickoff_time)}</div>
+              <div style={{fontSize:10,color:'#94a3b8',marginTop:1}}>{nextMatch.stage||''}</div>
+            </div>
+            <div style={{flex:1,textAlign:'center'}}>
+              <div style={{fontSize:32}}>{nextMatch.flag_b}</div>
+              <div style={{fontSize:13,fontWeight:700,marginTop:3}}>{nextMatch.team_b}</div>
+            </div>
+          </div>
+          <div style={{marginTop:12,display:'flex',gap:4,justifyContent:'center',flexWrap:'wrap'}}>
+            {users.map(u=>{
+              const hasPred=predictions.some(p=>p.user_id===u.id&&p.match_id===nextMatch.id);
+              return <span key={u.id} title={u.name} style={{fontSize:20,transition:'filter .2s',filter:hasPred?'none':'grayscale(1) opacity(.25)'}}>{u.avatar}</span>;
+            })}
+          </div>
+          <div style={{textAlign:'center',marginTop:6,fontSize:10,color:'#64748b'}}>
+            {predictions.filter(p=>p.match_id===nextMatch.id).length}/{users.length} pronostics soumis
+          </div>
+        </div>
+      )}
+
+      {/* Top 3 */}
+      <div style={{marginBottom:14}}>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10}}>
+          <div style={{fontSize:15,fontWeight:800}}>🏆 Top 3</div>
+          <button onClick={()=>setPage('leaderboard')} style={{background:'transparent',border:'none',color:'#f5c842',fontSize:12,fontWeight:700}}>Tout voir →</button>
+        </div>
+        {sorted.slice(0,3).map((u,i)=>(
+          <div key={u.id} style={{display:'flex',alignItems:'center',gap:10,padding:'11px 14px',background:u.id===currentUser.id?'rgba(245,200,66,.07)':'rgba(255,255,255,.04)',borderRadius:13,marginBottom:6,border:u.id===currentUser.id?'1px solid rgba(245,200,66,.22)':'1px solid rgba(255,255,255,.06)'}}>
+            <span style={{fontSize:20}}>{medals[i]}</span>
+            <span style={{fontSize:20}}>{u.avatar}</span>
+            <div style={{flex:1}}>
+              <div style={{fontSize:14,fontWeight:700}}>{u.name}{u.id===currentUser.id?' (toi)':''}</div>
+            </div>
+            <div style={{fontSize:20,fontWeight:900,color:'#f5c842'}}>{u.total_points||0}<span style={{fontSize:10,color:'#64748b',fontWeight:400}}> pts</span></div>
+          </div>
+        ))}
+      </div>
+
+      {/* Recent results */}
+      {recent.length>0&&(
+        <div>
+          <div style={{fontSize:15,fontWeight:800,marginBottom:10}}>✅ Derniers Résultats</div>
+          {recent.map(m=>{
+            const myP=predictions.find(p=>p.user_id===currentUser.id&&p.match_id===m.id);
+            return (
+              <div key={m.id} style={{display:'flex',alignItems:'center',gap:10,padding:'10px 14px',background:'rgba(255,255,255,.03)',borderRadius:12,marginBottom:6,border:'1px solid rgba(255,255,255,.05)'}}>
+                <span style={{fontSize:22}}>{m.flag_a}</span>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:13,fontWeight:700,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{m.team_a} {m.real_score_a}–{m.real_score_b} {m.team_b}</div>
+                  <div style={{fontSize:10,color:'#64748b'}}>Ton prono: {myP?`${myP.predicted_a}–${myP.predicted_b}`:'—'}</div>
+                </div>
+                {myP&&<Badge color={myP.points===5?'gold':myP.points>0?'green':'red'}>{myP.points===5?'⭐':''}{myP.points>0?`+${myP.points}`:'✗ 0'}</Badge>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <button onClick={()=>setPage('predictions')} style={{width:'100%',marginTop:14,padding:14,borderRadius:14,background:'linear-gradient(135deg,#1a5c33,#0d4a26)',color:'#f5c842',fontWeight:900,fontSize:16,border:'1px solid rgba(245,200,66,.3)'}}>
+        ⚽ Faire mes pronostics
+      </button>
+    </div>
+  );
+};
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   ⚽ PREDICTIONS PAGE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const MatchDetailModal = ({match,predictions,users,currentUser,onClose}) => {
+  const locked=isLocked(match);
+  const [comments,setComments]=useState([]);
+  const [msg,setMsg]=useState('');
+  const [loading,setLoading]=useState(false);
+
+  useEffect(()=>{
+    const fetchComments=async()=>{
+      const {data}=await supabase.from('comments').select('*').eq('match_id',match.id).order('created_at',{ascending:true});
+      if(data) setComments(data);
+    };
+    fetchComments();
+    const sub=supabase.channel('comments_'+match.id)
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'comments',filter:`match_id=eq.${match.id}`},p=>setComments(c=>[...c,p.new]))
+      .subscribe();
+    return ()=>supabase.removeChannel(sub);
+  },[match.id]);
+
+  const sendComment=async()=>{
+    if(!msg.trim()) return;
+    setLoading(true);
+    await supabase.from('comments').insert({match_id:match.id,user_id:currentUser.id,user_name:currentUser.name,user_avatar:currentUser.avatar,message:msg.trim()});
+    setMsg(''); setLoading(false);
+  };
+
+  return (
+    <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,.82)',zIndex:200,display:'flex',alignItems:'flex-end',justifyContent:'center'}} onClick={onClose}>
+      <div onClick={e=>e.stopPropagation()} style={{width:'100%',maxWidth:560,background:'#0f1f33',borderRadius:'22px 22px 0 0',maxHeight:'85vh',display:'flex',flexDirection:'column',border:'1px solid rgba(255,255,255,.1)'}}>
+        <div style={{padding:'16px 18px 12px',borderBottom:'1px solid rgba(255,255,255,.07)',flexShrink:0}}>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+            <div>
+              <div style={{fontSize:14,fontWeight:800}}>{match.flag_a} {match.team_a} vs {match.team_b} {match.flag_b}</div>
+              <div style={{fontSize:11,color:'#64748b',marginTop:2}}>{match.stage} · {fmt(match.kickoff_time)}</div>
+            </div>
+            <button onClick={onClose} style={{background:'rgba(255,255,255,.08)',border:'none',color:'#fff',width:32,height:32,borderRadius:50,fontSize:16}}>✕</button>
+          </div>
+          {match.status==='finished'&&<div style={{textAlign:'center',fontSize:30,fontWeight:900,color:'#f5c842',marginTop:10}}>⚽ {match.real_score_a} – {match.real_score_b}</div>}
+        </div>
+
+        <div style={{flex:1,overflowY:'auto',padding:'12px 16px'}}>
+          <div style={{fontSize:11,fontWeight:800,color:'#64748b',marginBottom:8,letterSpacing:1}}>PRONOSTICS</div>
+          {!locked&&<div style={{textAlign:'center',padding:12,background:'rgba(245,200,66,.07)',borderRadius:12,color:'#f5c842',fontSize:12,marginBottom:10}}>🔒 Pronostics révélés après le coup d'envoi</div>}
+          {locked&&users.map(u=>{
+            const p=predictions.find(p=>p.user_id===u.id&&p.match_id===match.id);
+            return (
+              <div key={u.id} style={{display:'flex',alignItems:'center',gap:10,padding:'9px 0',borderBottom:'1px solid rgba(255,255,255,.05)'}}>
+                <span style={{fontSize:20}}>{u.avatar}</span>
+                <div style={{flex:1}}>
+                  <div style={{fontSize:13,fontWeight:600}}>{u.name}{u.id===currentUser.id?' (toi)':''}</div>
+                  <div style={{fontSize:11,color:'#64748b'}}>{p?`${p.predicted_a} – ${p.predicted_b}`:'Aucun pronostic'}</div>
+                </div>
+                {p&&match.status==='finished'&&<Badge color={p.points===5?'gold':p.points>0?'green':'red'}>{p.points===5?'⭐ 5':p.points>0?`✓ ${p.points}`:'✗ 0'}</Badge>}
+                {p&&match.status!=='finished'&&<Badge color="green">✓</Badge>}
+              </div>
+            );
+          })}
+
+          {/* Chat */}
+          <div style={{marginTop:16}}>
+            <div style={{fontSize:11,fontWeight:800,color:'#64748b',marginBottom:8,letterSpacing:1}}>💬 DISCUSSION</div>
+            <div style={{display:'flex',flexDirection:'column',gap:8,marginBottom:12}}>
+              {comments.length===0&&<div style={{fontSize:12,color:'#334155',textAlign:'center',padding:12}}>Aucun commentaire. Sois le premier! 💬</div>}
+              {comments.map((c,i)=>(
+                <div key={i} style={{display:'flex',gap:8}}>
+                  <span style={{fontSize:16,flexShrink:0}}>{c.user_avatar}</span>
+                  <div style={{background:'rgba(255,255,255,.06)',borderRadius:'4px 12px 12px 12px',padding:'7px 10px',flex:1,border:'1px solid rgba(255,255,255,.06)'}}>
+                    <div style={{fontSize:10,color:'#f5c842',fontWeight:700,marginBottom:2}}>{c.user_name}</div>
+                    <div style={{fontSize:13}}>{c.message}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div style={{display:'flex',gap:8}}>
+              <input value={msg} onChange={e=>setMsg(e.target.value)} onKeyDown={e=>e.key==='Enter'&&sendComment()} placeholder="Tape un commentaire..." style={{flex:1,background:'rgba(255,255,255,.07)',border:'1px solid rgba(255,255,255,.1)',borderRadius:10,padding:'9px 12px',color:'#fff',fontSize:13}} />
+              <button onClick={sendComment} disabled={loading||!msg.trim()} style={{padding:'9px 14px',borderRadius:10,background:'rgba(245,200,66,.15)',color:'#f5c842',fontWeight:700,fontSize:13,border:'1px solid rgba(245,200,66,.3)',opacity:!msg.trim()?0.5:1}}>
+                {loading?'...':'Send'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const PredictionsPage = ({matches,predictions,users,currentUser,onPredictSaved,showToast}) => {
+  const [modal,setModal]=useState(null);
+  const [saving,setSaving]=useState({});
+  const [localPreds,setLocalPreds]=useState({});
+
+  const handlePredict=async(matchId,pA,pB)=>{
+    setSaving(s=>({...s,[matchId]:true}));
+    const existing=predictions.find(p=>p.user_id===currentUser.id&&p.match_id===matchId);
+    try {
+      if(existing){
+        await supabase.from('predictions').update({predicted_a:pA,predicted_b:pB,submitted_at:new Date().toISOString()}).eq('id',existing.id);
+      } else {
+        await supabase.from('predictions').insert({user_id:currentUser.id,match_id:matchId,predicted_a:pA,predicted_b:pB,points:0,submitted_at:new Date().toISOString()});
+      }
+      showToast('Pronostic sauvegardé! ⚽','success');
+      onPredictSaved();
+    } catch(e){
+      showToast('Erreur de sauvegarde','error');
+    }
+    setTimeout(()=>setSaving(s=>({...s,[matchId]:false})),1500);
+  };
+
+  const sorted=[...matches].sort((a,b)=>new Date(a.kickoff_time)-new Date(b.kickoff_time));
+
+  return (
+    <div style={{padding:'16px 16px 90px',maxWidth:640,margin:'0 auto'}}>
+      <div style={{marginBottom:14}}>
+        <div style={{fontSize:17,fontWeight:900,marginBottom:3}}>⚽ Pronostics</div>
+        <div style={{fontSize:11,color:'#64748b'}}>Exact = 5pts · Bon résultat = 2pts · Bonne différence = +1pt bonus</div>
+      </div>
+      <div style={{display:'flex',flexDirection:'column',gap:10}}>
+        {sorted.map(m=>{
+          const myPred=predictions.find(p=>p.user_id===currentUser.id&&p.match_id===m.id);
+          const locked=isLocked(m);
+          const statusColor=m.status==='finished'?'green':m.status==='live'?'red':'gold';
+          const statusLabel=m.status==='finished'?'Terminé':m.status==='live'?'🔴 LIVE':locked?'Verrouillé':'Ouvert';
+          const lp=localPreds[m.id]||{a:myPred?.predicted_a??'',b:myPred?.predicted_b??''};
+          return (
+            <div key={m.id} style={{background:'rgba(255,255,255,.04)',borderRadius:16,border:'1px solid rgba(255,255,255,.07)',overflow:'hidden'}}>
+              <div style={{padding:'10px 14px 8px',borderBottom:'1px solid rgba(255,255,255,.06)',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+                <div>
+                  <div style={{fontSize:10,color:'#64748b',fontWeight:700}}>{m.stage||''} · Jour {m.matchday||'?'}</div>
+                  <div style={{fontSize:10,color:'#64748b',marginTop:1}}>{fmt(m.kickoff_time)}{!locked&&countdown(m.kickoff_time)?` · ⏱ ${countdown(m.kickoff_time)}`:''}</div>
+                </div>
+                <Badge color={statusColor}>{statusLabel}</Badge>
+              </div>
+              <div style={{padding:'14px'}}>
+                <div style={{display:'flex',alignItems:'center',gap:6}}>
+                  <div style={{flex:1,textAlign:'center'}}>
+                    <div style={{fontSize:34}}>{m.flag_a}</div>
+                    <div style={{fontSize:12,fontWeight:700,marginTop:4}}>{m.team_a}</div>
+                  </div>
+                  <div style={{textAlign:'center',minWidth:90}}>
+                    {m.status==='finished'&&m.real_score_a!==null?(
+                      <div style={{fontSize:26,fontWeight:900,color:'#f5c842'}}>{m.real_score_a}–{m.real_score_b}</div>
+                    ):(
+                      <div style={{fontSize:18,fontWeight:700,color:'#334155'}}>VS</div>
+                    )}
+                    {m.status==='finished'&&myPred&&(
+                      <div style={{marginTop:4}}><Badge color={myPred.points===5?'gold':myPred.points>0?'green':'red'}>{myPred.points===5?'⭐ 5pts':myPred.points>0?`✓ ${myPred.points}pts`:'✗ 0pts'}</Badge></div>
+                    )}
+                  </div>
+                  <div style={{flex:1,textAlign:'center'}}>
+                    <div style={{fontSize:34}}>{m.flag_b}</div>
+                    <div style={{fontSize:12,fontWeight:700,marginTop:4}}>{m.team_b}</div>
+                  </div>
+                </div>
+                {!locked&&(
+                  <div style={{marginTop:14,display:'flex',alignItems:'center',gap:8,justifyContent:'center'}}>
+                    <input
+                      value={lp.a}
+                      onChange={e=>setLocalPreds(p=>({...p,[m.id]:{...lp,a:e.target.value.replace(/\D/,'').slice(0,2)}}))}
+                      placeholder="0" maxLength={2}
+                      style={{width:54,height:48,textAlign:'center',fontSize:24,fontWeight:900,background:'rgba(255,255,255,.08)',border:'1px solid rgba(255,255,255,.14)',borderRadius:10,color:'#fff'}}
+                    />
+                    <span style={{color:'#334155',fontSize:20,fontWeight:900}}>–</span>
+                    <input
+                      value={lp.b}
+                      onChange={e=>setLocalPreds(p=>({...p,[m.id]:{...lp,b:e.target.value.replace(/\D/,'').slice(0,2)}}))}
+                      placeholder="0" maxLength={2}
+                      style={{width:54,height:48,textAlign:'center',fontSize:24,fontWeight:900,background:'rgba(255,255,255,.08)',border:'1px solid rgba(255,255,255,.14)',borderRadius:10,color:'#fff'}}
+                    />
+                    <button
+                      onClick={()=>{if(lp.a!==''&&lp.b!=='') handlePredict(m.id,parseInt(lp.a),parseInt(lp.b));}}
+                      disabled={saving[m.id]||lp.a===''||lp.b===''}
+                      style={{padding:'10px 18px',borderRadius:10,background:saving[m.id]?'rgba(76,175,80,.2)':'rgba(245,200,66,.14)',color:saving[m.id]?'#4caf50':'#f5c842',fontWeight:800,fontSize:13,border:`1px solid ${saving[m.id]?'rgba(76,175,80,.3)':'rgba(245,200,66,.3)'}`,opacity:(lp.a===''||lp.b==='')?0.5:1,transition:'all .2s'}}
+                    >
+                      {saving[m.id]?'✓ OK':'Sauver'}
+                    </button>
+                  </div>
+                )}
+                {locked&&myPred&&<div style={{marginTop:10,textAlign:'center',fontSize:13,color:'#94a3b8'}}>Ton prono: <strong style={{color:'#f5c842'}}>{myPred.predicted_a} – {myPred.predicted_b}</strong></div>}
+                {locked&&!myPred&&<div style={{marginTop:10,textAlign:'center',fontSize:12,color:'#e63946'}}>Aucun pronostic soumis</div>}
+                <button onClick={()=>setModal(m)} style={{width:'100%',marginTop:10,padding:'8px',borderRadius:8,background:'transparent',border:'1px solid rgba(255,255,255,.07)',color:'#64748b',fontSize:11,fontWeight:600}}>
+                  {m.status==='finished'?'Voir tous les pronostics + discussion →':'Détails + discussion →'}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+        {matches.length===0&&<div style={{textAlign:'center',padding:40,color:'#334155',fontSize:14}}>Aucun match ajouté pour l'instant.<br/>L'admin va bientôt ajouter les matchs! ⚽</div>}
+      </div>
+      {modal&&<MatchDetailModal match={modal} predictions={predictions} users={users} currentUser={currentUser} onClose={()=>setModal(null)}/>}
+    </div>
+  );
+};
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   🏆 LEADERBOARD PAGE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const LeaderboardPage = ({matches,predictions,users,currentUser}) => {
+  const sorted=[...users].sort((a,b)=>(b.total_points||0)-(a.total_points||0));
+  const medals=['🥇','🥈','🥉'];
+  const finished=matches.filter(m=>m.status==='finished');
+
+  const getUserStats=(u)=>{
+    const up=predictions.filter(p=>p.user_id===u.id);
+    return {exact:up.filter(p=>p.points===5).length,correct:up.filter(p=>p.points>=2&&p.points<5).length,wrong:up.filter(p=>p.submitted_at&&p.points===0).length};
+  };
+  const getForm=(uid)=>{
+    return finished.sort((a,b)=>new Date(b.kickoff_time)-new Date(a.kickoff_time)).slice(0,5).map(m=>{
+      const p=predictions.find(p=>p.user_id===uid&&p.match_id===m.id);
+      if(!p) return '⬜';
+      if(p.points===5) return '🟡';
+      if(p.points>0)   return '🟢';
+      return '🔴';
+    });
+  };
+  const getBadges=(u)=>{
+    const s=getUserStats(u);
+    const badges=[];
+    if(s.exact>=3) badges.push({icon:'⭐',label:'Roi des Exacts'});
+    if((u.total_points||0)>=15) badges.push({icon:'🔥',label:'On Fire'});
+    const moroccoPreds=predictions.filter(p=>{const m=matches.find(m=>m.id===p.match_id);return p.user_id===u.id&&m&&(m.team_a==='Morocco'||m.team_b==='Morocco')&&p.points===5;});
+    if(moroccoPreds.length>0) badges.push({icon:'🇲🇦',label:'Morocco Mode'});
+    return badges;
+  };
+
+  return (
+    <div style={{padding:'16px 16px 90px',maxWidth:640,margin:'0 auto'}}>
+      <div style={{fontSize:17,fontWeight:900,marginBottom:6}}>🏆 Classement tnakt</div>
+      <div style={{fontSize:11,color:'#64748b',marginBottom:16}}>🟡=exact 🟢=correct résultat 🔴=raté · (5 derniers matchs)</div>
+
+      {/* Podium */}
+      {sorted.length>=3&&(
+        <div style={{display:'flex',alignItems:'flex-end',justifyContent:'center',gap:8,marginBottom:22,padding:'20px 10px 0',background:'linear-gradient(160deg,rgba(245,200,66,.06),rgba(29,124,179,.06))',borderRadius:20,border:'1px solid rgba(245,200,66,.1)'}}>
+          {[{u:sorted[1],rank:2,h:78},{u:sorted[0],rank:1,h:100},{u:sorted[2],rank:3,h:60}].map(({u,rank,h})=>(
+            <div key={u.id} style={{textAlign:'center',flex:1}}>
+              <div style={{fontSize:26,marginBottom:4}}>{u.avatar}</div>
+              <div style={{fontSize:11,fontWeight:700,marginBottom:6}}>{u.name}</div>
+              <div style={{height:h,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'flex-end',background:`rgba(255,255,255,${rank===1?'.12':rank===2?'.07':'.04'})`,borderRadius:'10px 10px 0 0',border:'1px solid rgba(255,255,255,.08)',padding:'8px 4px'}}>
+                <div style={{fontSize:20}}>{medals[rank-1]}</div>
+                <div style={{fontSize:18,fontWeight:900,color:'#f5c842'}}>{u.total_points||0}</div>
+                <div style={{fontSize:9,color:'#64748b'}}>pts</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Full list */}
+      <div style={{marginTop:16}}>
+        {sorted.map((u,i)=>{
+          const stats=getUserStats(u);
+          const form=getForm(u.id);
+          const badges=getBadges(u);
+          return (
+            <div key={u.id} style={{display:'flex',gap:10,padding:'12px 14px',background:u.id===currentUser.id?'rgba(245,200,66,.06)':'rgba(255,255,255,.04)',borderRadius:14,marginBottom:7,border:u.id===currentUser.id?'1px solid rgba(245,200,66,.2)':'1px solid rgba(255,255,255,.05)'}}>
+              <div style={{fontSize:i<3?20:14,fontWeight:900,color:i<3?'#f5c842':'#334155',minWidth:28,display:'flex',alignItems:'center',justifyContent:'center'}}>{i<3?medals[i]:`${i+1}`}</div>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{display:'flex',alignItems:'center',gap:6,marginBottom:3}}>
+                  <span style={{fontSize:18}}>{u.avatar}</span>
+                  <span style={{fontSize:14,fontWeight:700}}>{u.name}{u.id===currentUser.id?' (toi)':''}</span>
+                  {badges.map((b,j)=><span key={j} title={b.label} style={{fontSize:13}}>{b.icon}</span>)}
+                </div>
+                <div style={{display:'flex',gap:8,fontSize:10,color:'#64748b',marginBottom:5}}>
+                  <span style={{color:'#f5c842'}}>⭐{stats.exact}</span>
+                  <span style={{color:'#4caf50'}}>✓{stats.correct}</span>
+                  <span style={{color:'#e63946'}}>✗{stats.wrong}</span>
+                </div>
+                <div style={{display:'flex',gap:2}}>{form.map((f,j)=><span key={j} style={{fontSize:11}}>{f}</span>)}</div>
+              </div>
+              <div style={{textAlign:'right',display:'flex',flexDirection:'column',justifyContent:'center'}}>
+                <div style={{fontSize:22,fontWeight:900,color:'#f5c842'}}>{u.total_points||0}</div>
+                <div style={{fontSize:9,color:'#64748b',textAlign:'center'}}>PTS</div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   📊 STATS PAGE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const StatsPage = ({matches,predictions,users,currentUser}) => {
+  const finished=matches.filter(m=>m.status==='finished');
+  const preds=predictions.filter(p=>p.submitted_at);
+  const exact=preds.filter(p=>p.points===5);
+  const totalPts=users.reduce((s,u)=>s+(u.total_points||0),0);
+  const topUser=[...users].sort((a,b)=>(b.total_points||0)-(a.total_points||0))[0];
+  const exactKing=[...users].map(u=>({u,c:preds.filter(p=>p.user_id===u.id&&p.points===5).length})).sort((a,b)=>b.c-a.c)[0];
+  const mostActive=[...users].map(u=>({u,c:preds.filter(p=>p.user_id===u.id).length})).sort((a,b)=>b.c-a.c)[0];
+
+  return (
+    <div style={{padding:'16px 16px 90px',maxWidth:640,margin:'0 auto'}}>
+      <div style={{fontSize:17,fontWeight:900,marginBottom:16}}>📊 Statistiques</div>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:18}}>
+        {[{l:'Matchs joués',v:finished.length,icon:'⚽'},{l:'Pronostics total',v:preds.length,icon:'📋'},{l:'Scores exacts',v:exact.length,icon:'⭐'},{l:'Points distribués',v:totalPts,icon:'🏆'}].map((s,i)=>(
+          <div key={i} style={{background:'rgba(255,255,255,.04)',borderRadius:14,padding:16,border:'1px solid rgba(255,255,255,.06)'}}>
+            <div style={{fontSize:24,marginBottom:6}}>{s.icon}</div>
+            <div style={{fontSize:26,fontWeight:900,color:'#f5c842'}}>{s.v}</div>
+            <div style={{fontSize:11,color:'#64748b'}}>{s.l}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{fontSize:14,fontWeight:800,marginBottom:10}}>🏅 Awards</div>
+      {[
+        {icon:'👑',title:'Leader de la Ligue',user:topUser,desc:`${topUser?.total_points||0} points au total`},
+        {icon:'⭐',title:'Roi des Scores Exacts',user:exactKing?.u,desc:`${exactKing?.c||0} scores exacts`},
+        {icon:'🎯',title:'Le Plus Actif',user:mostActive?.u,desc:`${mostActive?.c||0} pronostics soumis`},
+      ].filter(a=>a.user).map((a,i)=>(
+        <div key={i} style={{display:'flex',gap:12,padding:'12px 14px',background:'rgba(245,200,66,.05)',borderRadius:14,marginBottom:8,border:'1px solid rgba(245,200,66,.14)'}}>
+          <span style={{fontSize:30}}>{a.icon}</span>
+          <div>
+            <div style={{fontSize:10,color:'#94a3b8',fontWeight:700}}>{a.title}</div>
+            <div style={{fontSize:15,fontWeight:700,marginTop:2}}>{a.user.avatar} {a.user.name}</div>
+            <div style={{fontSize:11,color:'#f5c842',marginTop:2}}>{a.desc}</div>
+          </div>
+        </div>
+      ))}
+
+      <div style={{fontSize:14,fontWeight:800,marginBottom:12,marginTop:18}}>📈 Participation par match</div>
+      {matches.sort((a,b)=>new Date(a.kickoff_time)-new Date(b.kickoff_time)).map(m=>{
+        const mPreds=preds.filter(p=>p.match_id===m.id);
+        const pct=Math.round((mPreds.length/users.length)*100);
+        return (
+          <div key={m.id} style={{marginBottom:12}}>
+            <div style={{display:'flex',justifyContent:'space-between',fontSize:12,marginBottom:4}}>
+              <span>{m.flag_a} {m.team_a} vs {m.team_b} {m.flag_b}</span>
+              <span style={{color:'#f5c842',fontWeight:700}}>{mPreds.length}/{users.length}</span>
+            </div>
+            <div style={{height:8,background:'rgba(255,255,255,.06)',borderRadius:4,overflow:'hidden'}}>
+              <div style={{height:'100%',width:`${pct}%`,background:'linear-gradient(90deg,#0d4a26,#f5c842)',borderRadius:4,transition:'width .6s'}}/>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   ⚙️ ADMIN PAGE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const AdminPage = ({matches,predictions,users,onUpdate,showToast}) => {
+  const [tab,setTab]=useState('matches');
+  const [nm,setNm]=useState({team_a:'',team_b:'',flag_a:'',flag_b:'',kickoff_time:'',stage:'GS',matchday:1});
+  const [scores,setScores]=useState({});
+  const [pins,setPins]=useState({});
+  const inp={background:'rgba(255,255,255,.08)',border:'1px solid rgba(255,255,255,.12)',borderRadius:8,padding:'9px 11px',color:'#fff',fontSize:13,width:'100%'};
+
+  const addMatch=async()=>{
+    const {error}=await supabase.from('matches').insert({...nm,status:'upcoming',real_score_a:null,real_score_b:null,matchday:parseInt(nm.matchday)||1});
+    if(!error){showToast('Match ajouté!','success');setNm({team_a:'',team_b:'',flag_a:'',flag_b:'',kickoff_time:'',stage:'GS',matchday:1});onUpdate();}
+    else showToast('Erreur: '+error.message,'error');
+  };
+
+  const setFinalScore=async(matchId)=>{
+    const {realA,realB}=scores[matchId]||{};
+    if(realA===undefined||realB===undefined){showToast('Entrer les deux scores','error');return;}
+    const rA=parseInt(realA),rB=parseInt(realB);
+    const {error}=await supabase.from('matches').update({real_score_a:rA,real_score_b:rB,status:'finished'}).eq('id',matchId);
+    if(error){showToast('Erreur','error');return;}
+    // recalc predictions for this match
+    const mp=predictions.filter(p=>p.match_id===matchId);
+    for(const p of mp){
+      const pts=calcPoints(p.predicted_a,p.predicted_b,rA,rB);
+      await supabase.from('predictions').update({points:pts}).eq('id',p.id);
+    }
+    // update user totals
+    const allPreds=await supabase.from('predictions').select('*');
+    for(const u of users){
+      const total=(allPreds.data||[]).filter(p=>p.user_id===u.id).reduce((s,p)=>s+(p.points||0),0);
+      await supabase.from('users').update({total_points:total}).eq('id',u.id);
+    }
+    showToast('Score enregistré et points calculés!','success');
+    onUpdate();
+  };
+
+  const toggleStatus=async(matchId,status)=>{
+    await supabase.from('matches').update({status}).eq('id',matchId);
+    onUpdate();
+    showToast(`Match mis en "${status}"`, 'success');
+  };
+
+  const updatePin=async(userId,pin)=>{
+    if(!pin||pin.length<3){showToast('PIN trop court','error');return;}
+    await supabase.from('users').update({pin}).eq('id',userId);
+    showToast('PIN mis à jour!','success');
+    setPins(p=>({...p,[userId]:''}));
+    onUpdate();
+  };
+
+  return (
+    <div style={{padding:'16px 16px 90px',maxWidth:640,margin:'0 auto'}}>
+      <div style={{fontSize:17,fontWeight:900,marginBottom:14}}>⚙️ Admin Panel</div>
+      <div style={{display:'flex',gap:6,marginBottom:16}}>
+        {['matches','users','data'].map(t=>(
+          <button key={t} onClick={()=>setTab(t)} style={{flex:1,padding:'8px',borderRadius:10,background:tab===t?'rgba(245,200,66,.14)':'rgba(255,255,255,.05)',color:tab===t?'#f5c842':'#94a3b8',fontWeight:700,fontSize:12,border:tab===t?'1px solid rgba(245,200,66,.28)':'1px solid rgba(255,255,255,.07)',textTransform:'capitalize'}}>
+            {t==='matches'?'Matchs':t==='users'?'Membres':t==='data'?'Données':t}
+          </button>
+        ))}
+      </div>
+
+      {tab==='matches'&&(
+        <div>
+          <div style={{background:'rgba(255,255,255,.04)',borderRadius:16,padding:16,marginBottom:16,border:'1px solid rgba(255,255,255,.07)'}}>
+            <div style={{fontSize:13,fontWeight:800,marginBottom:12}}>➕ Ajouter un match</div>
+            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8,marginBottom:10}}>
+              <div><div style={{fontSize:9,color:'#64748b',marginBottom:4,fontWeight:700}}>ÉQUIPE A</div><input value={nm.team_a} onChange={e=>setNm(p=>({...p,team_a:e.target.value}))} placeholder="Morocco" style={inp}/></div>
+              <div><div style={{fontSize:9,color:'#64748b',marginBottom:4,fontWeight:700}}>DRAPEAU A</div><input value={nm.flag_a} onChange={e=>setNm(p=>({...p,flag_a:e.target.value}))} placeholder="🇲🇦" style={inp}/></div>
+              <div><div style={{fontSize:9,color:'#64748b',marginBottom:4,fontWeight:700}}>ÉQUIPE B</div><input value={nm.team_b} onChange={e=>setNm(p=>({...p,team_b:e.target.value}))} placeholder="Spain" style={inp}/></div>
+              <div><div style={{fontSize:9,color:'#64748b',marginBottom:4,fontWeight:700}}>DRAPEAU B</div><input value={nm.flag_b} onChange={e=>setNm(p=>({...p,flag_b:e.target.value}))} placeholder="🇪🇸" style={inp}/></div>
+              <div><div style={{fontSize:9,color:'#64748b',marginBottom:4,fontWeight:700}}>DATE/HEURE</div><input type="datetime-local" value={nm.kickoff_time} onChange={e=>setNm(p=>({...p,kickoff_time:e.target.value}))} style={inp}/></div>
+              <div><div style={{fontSize:9,color:'#64748b',marginBottom:4,fontWeight:700}}>PHASE</div><input value={nm.stage} onChange={e=>setNm(p=>({...p,stage:e.target.value}))} placeholder="GS/R16/QF/SF/F" style={inp}/></div>
+            </div>
+            <button onClick={addMatch} disabled={!nm.team_a||!nm.team_b||!nm.kickoff_time} style={{width:'100%',padding:'11px',borderRadius:10,background:'linear-gradient(135deg,#1a5c33,#0d4a26)',color:'#f5c842',fontWeight:800,fontSize:13,border:'1px solid rgba(245,200,66,.3)',opacity:(!nm.team_a||!nm.team_b||!nm.kickoff_time)?0.5:1}}>
+              ➕ Ajouter
+            </button>
+          </div>
+
+          {matches.sort((a,b)=>new Date(a.kickoff_time)-new Date(b.kickoff_time)).map(m=>(
+            <div key={m.id} style={{background:'rgba(255,255,255,.04)',borderRadius:14,padding:'12px 14px',marginBottom:10,border:'1px solid rgba(255,255,255,.06)'}}>
+              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:6}}>
+                <div style={{fontSize:13,fontWeight:700}}>{m.flag_a} {m.team_a} vs {m.team_b} {m.flag_b}</div>
+                <Badge color={m.status==='finished'?'green':m.status==='live'?'red':'gold'}>{m.status}</Badge>
+              </div>
+              <div style={{fontSize:10,color:'#64748b',marginBottom:10}}>{fmt(m.kickoff_time)} · {m.stage}</div>
+              <div style={{display:'flex',gap:6,marginBottom:8}}>
+                <button onClick={()=>toggleStatus(m.id,'live')} style={{flex:1,padding:'7px 4px',borderRadius:8,background:'rgba(230,57,70,.1)',color:'#e63946',fontWeight:700,fontSize:10,border:'1px solid rgba(230,57,70,.25)'}}>🔴 Live</button>
+                <button onClick={()=>toggleStatus(m.id,'upcoming')} style={{flex:1,padding:'7px 4px',borderRadius:8,background:'rgba(245,200,66,.08)',color:'#f5c842',fontWeight:700,fontSize:10,border:'1px solid rgba(245,200,66,.18)'}}>🔓 Ouvrir</button>
+                <button onClick={()=>toggleStatus(m.id,'finished')} style={{flex:1,padding:'7px 4px',borderRadius:8,background:'rgba(76,175,80,.08)',color:'#4caf50',fontWeight:700,fontSize:10,border:'1px solid rgba(76,175,80,.2)'}}>✅ Terminer</button>
+              </div>
+              <div style={{display:'flex',gap:6,alignItems:'center'}}>
+                <input value={scores[m.id]?.realA??''} onChange={e=>setScores(s=>({...s,[m.id]:{...s[m.id],realA:e.target.value}}))} placeholder="0" maxLength={2} style={{...inp,width:54,textAlign:'center',fontSize:18,fontWeight:900}} />
+                <span style={{color:'#334155',fontWeight:900,fontSize:16}}>–</span>
+                <input value={scores[m.id]?.realB??''} onChange={e=>setScores(s=>({...s,[m.id]:{...s[m.id],realB:e.target.value}}))} placeholder="0" maxLength={2} style={{...inp,width:54,textAlign:'center',fontSize:18,fontWeight:900}} />
+                <button onClick={()=>setFinalScore(m.id)} style={{flex:1,padding:'9px',borderRadius:8,background:'rgba(76,175,80,.12)',color:'#4caf50',fontWeight:800,fontSize:12,border:'1px solid rgba(76,175,80,.3)'}}>✓ Score Final</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab==='users'&&(
+        <div>
+          <div style={{fontSize:12,color:'#64748b',marginBottom:12}}>Modifier les codes PIN de chaque membre.</div>
+          {users.map(u=>(
+            <div key={u.id} style={{display:'flex',gap:10,alignItems:'center',padding:'10px 12px',background:'rgba(255,255,255,.04)',borderRadius:12,marginBottom:7,border:'1px solid rgba(255,255,255,.05)'}}>
+              <span style={{fontSize:22,flexShrink:0}}>{u.avatar}</span>
+              <div style={{flex:1}}>
+                <div style={{fontSize:13,fontWeight:700}}>{u.name}{u.is_admin?' 👑':''}</div>
+                <div style={{fontSize:10,color:'#64748b'}}>PIN actuel: {u.pin}</div>
+              </div>
+              <input value={pins[u.id]||''} onChange={e=>setPins(p=>({...p,[u.id]:e.target.value}))} placeholder="Nouveau PIN" maxLength={6} style={{...inp,width:90,textAlign:'center'}} />
+              <button onClick={()=>updatePin(u.id,pins[u.id])} style={{padding:'8px 10px',borderRadius:8,background:'rgba(245,200,66,.12)',color:'#f5c842',fontWeight:800,fontSize:11,border:'1px solid rgba(245,200,66,.28)',flexShrink:0}}>OK</button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab==='data'&&(
+        <div>
+          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:16}}>
+            {[{l:'Membres',v:users.length,icon:'👥'},{l:'Matchs',v:matches.length,icon:'⚽'},{l:'Pronostics',v:predictions.length,icon:'📋'},{l:'Terminés',v:matches.filter(m=>m.status==='finished').length,icon:'✅'}].map((s,i)=>(
+              <div key={i} style={{background:'rgba(255,255,255,.04)',borderRadius:12,padding:'14px',border:'1px solid rgba(255,255,255,.06)'}}>
+                <div style={{fontSize:22}}>{s.icon}</div>
+                <div style={{fontSize:24,fontWeight:900,color:'#f5c842',marginTop:4}}>{s.v}</div>
+                <div style={{fontSize:11,color:'#64748b'}}>{s.l}</div>
+              </div>
+            ))}
+          </div>
+          <button onClick={async()=>{
+            const allPreds=await supabase.from('predictions').select('*');
+            for(const u of users){
+              const total=(allPreds.data||[]).filter(p=>p.user_id===u.id).reduce((s,p)=>s+(p.points||0),0);
+              await supabase.from('users').update({total_points:total}).eq('id',u.id);
+            }
+            showToast('Points recalculés!','success');
+            onUpdate();
+          }} style={{width:'100%',padding:'13px',borderRadius:12,background:'linear-gradient(135deg,#1a5c33,#0d4a26)',color:'#f5c842',fontWeight:900,fontSize:14,border:'1px solid rgba(245,200,66,.3)'}}>
+            🔄 Recalculer tous les points
+          </button>
+          <div style={{marginTop:12,padding:14,background:'rgba(29,124,179,.08)',borderRadius:12,border:'1px solid rgba(29,124,179,.2)'}}>
+            <div style={{fontSize:11,color:'#1d7cb3',fontWeight:800,marginBottom:4}}>ℹ️ Base de données Supabase</div>
+            <div style={{fontSize:11,color:'#64748b'}}>URL: {SUPABASE_URL.includes('YOUR_')?'⚠️ Non configuré':SUPABASE_URL.slice(8,30)+'...'}</div>
+            <div style={{fontSize:11,color:SUPABASE_URL.includes('YOUR_')?'#e63946':'#4caf50',marginTop:4,fontWeight:700}}>{SUPABASE_URL.includes('YOUR_')?'Supabase non connecté — mode local seulement':'✅ Supabase connecté'}</div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   🚀 MAIN APP
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+const App = () => {
+  const [user,setUser]=useState(null);
+  const [page,setPage]=useState('home');
+  const [matches,setMatches]=useState([]);
+  const [predictions,setPredictions]=useState([]);
+  const [users,setUsers]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [toast,setToast]=useState(null);
+  const toastTimer=useRef(null);
+
+  const showToast=(msg,type='success')=>{
+    setToast({msg,type});
+    clearTimeout(toastTimer.current);
+    toastTimer.current=setTimeout(()=>setToast(null),2800);
+  };
+
+  const fetchAll=useCallback(async()=>{
+    try {
+      const [mu,mm,mp]=await Promise.all([
+        supabase.from('users').select('*'),
+        supabase.from('matches').select('*'),
+        supabase.from('predictions').select('*'),
+      ]);
+      if(mu.data?.length) setUsers(mu.data);
+      else setUsers(SQUAD.map(u=>({...u,total_points:0})));
+      setMatches(mm.data||[]);
+      setPredictions(mp.data||[]);
+    } catch(e){
+      setUsers(SQUAD.map(u=>({...u,total_points:0})));
+    }
+    setLoading(false);
+  },[]);
+
+  useEffect(()=>{ fetchAll(); },[fetchAll]);
+
+  // Real-time subscriptions
+  useEffect(()=>{
+    const ch=supabase.channel('realtime_all')
+      .on('postgres_changes',{event:'*',schema:'public',table:'matches'},()=>fetchAll())
+      .on('postgres_changes',{event:'*',schema:'public',table:'predictions'},()=>fetchAll())
+      .on('postgres_changes',{event:'*',schema:'public',table:'users'},()=>fetchAll())
+      .subscribe();
+    return ()=>supabase.removeChannel(ch);
+  },[fetchAll]);
+
+  const handleLogin=async(u)=>{
+    setUser(u);
+    // Sync session user with latest DB data
+    const {data}=await supabase.from('users').select('*').eq('id',u.id).single();
+    if(data) setUser(data);
+  };
+  const handleLogout=()=>{setUser(null);setPage('home');};
+
+  if(!user) return <LoginPage onLogin={handleLogin}/>;
+
+  // Keep user in sync with latest DB state
+  const currentUser=users.find(u2=>u2.id===user.id)||user;
+
+  if(loading) return (
+    <div style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',background:'#0a1628'}}>
+      <Spinner/>
+    </div>
+  );
+
+  return (
+    <div style={{minHeight:'100vh',background:'#0a1628'}}>
+      <Nav page={page} setPage={setPage} user={currentUser} onLogout={handleLogout}/>
+      {page==='home'&&<HomePage matches={matches} predictions={predictions} users={users} currentUser={currentUser} setPage={setPage}/>}
+      {page==='predictions'&&<PredictionsPage matches={matches} predictions={predictions} users={users} currentUser={currentUser} onPredictSaved={fetchAll} showToast={showToast}/>}
+      {page==='leaderboard'&&<LeaderboardPage matches={matches} predictions={predictions} users={users} currentUser={currentUser}/>}
+      {page==='stats'&&<StatsPage matches={matches} predictions={predictions} users={users} currentUser={currentUser}/>}
+      {page==='admin'&&currentUser.is_admin&&<AdminPage matches={matches} predictions={predictions} users={users} onUpdate={fetchAll} showToast={showToast}/>}
+      <Toast msg={toast?.msg} type={toast?.type}/>
+    </div>
+  );
+};
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
